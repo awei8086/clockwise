@@ -88,6 +88,49 @@ Clockwise offers a flexible set of options that you can adjust through its built
 
 ---
 
+## Reference Build: ESP32-S3 SuperMini + 64x64 HUB75E
+
+A low-cost build based on the **ESP32-S3FH4R2 "SuperMini"** (4 MB flash + 2 MB in-package PSRAM) and a 1/32-scan **GKGD P2.5 64x64** panel (column drivers `SM16259SJ`, row scan `TC7262K`). Everything below is verified on real hardware.
+
+### Wiring (`[env:esp32s3]` pin map)
+
+| Panel (HUB75E) | ESP32-S3 GPIO | | Panel (HUB75E) | ESP32-S3 GPIO |
+|:--|:--:|:-:|:--|:--:|
+| R1 | 1 | | B2 | 6 |
+| G1 | 2 | | A | 7 |
+| B1 | 3 | | B | 8 |
+| R2 | 4 | | C | 9 |
+| G2 | 5 | | D | 10 |
+| CLK | 11 | | E | 14 |
+| LAT | 12 | | OE | 13 |
+
+### Firmware configuration
+
+`firmware/platformio.ini` ships an `[env:esp32s3]` target with `board = esp32-s3-devkitc-1`, `platform = espressif32@6.9.0`, `board_upload.flash_size = 4MB`, `board_build.partitions = min_spiffs.csv` and the console routed to the on-board USB port (`ARDUINO_USB_MODE=1`, `ARDUINO_USB_CDC_ON_BOOT=1`) — so flashing *and* serial logs both work over the native USB-Serial-JTAG, with no need to hold BOOT/RST.
+
+```bash
+cd firmware
+pio run -e esp32s3 -t upload
+```
+
+> `firmware/lib/cw-cf-0x01` must link to `firmware/clockfaces/cw-cf-0x01` (symlink on Linux/macOS, `mklink /J` on Windows) for PlatformIO to find the Clockface sources.
+
+### Runtime settings
+
+After flashing, set these from the Settings page (or `POST /set?<key>=<value>`):
+
+| Key | Value | Why |
+|:--|:--|:--|
+| `driver` | `2` (FM6126A) | With the default `0` (SHIFTREG) the panel stays completely black; the FM6126A register init sequence works for `SM16259SJ` |
+| `swapBlueGreen` | `1` | This panels HUB75E connector is RBG order (pin 3 = blue data, pin 2 = green data); without it the blue sky renders bright green |
+| `i2cSpeed` | `8000000` | Safe value for a 64x64 1/32-scan panel with a short ribbon |
+| `E_pin` | `14` | Matches the wiring table above |
+| `timeZone` | `Asia/Shanghai` | |
+| `ntpServer` | `ntp.aliyun.com` | |
+| `manualPosix` | `CST-8` | Skips the remote timezone lookup, which often fails on restricted networks |
+
+---
+
 ## Community & Contributions
 
 - Join the [Clock Club](https://github.com/jnthas/clock-club) to create your own Clockfaces
