@@ -11,3 +11,8 @@ sdkconfig*
 .vscode
 
 dependencies.lock
+# Local clockface link required by the build (see README):
+firmware/lib/cw-cf-0x01
+
+# Local snapshot of the ESP32-S3 port changes
+esp32s3-supermini.patch

@@ -13,7 +13,7 @@
 #define MIN_BRIGHT_DISPLAY_ON 4
 #define MIN_BRIGHT_DISPLAY_OFF 0
 
-#define ESP32_LED_BUILTIN 2
+#define ESP32_LED_BUILTIN 21
 
 MatrixPanel_I2S_DMA *dma_display = nullptr;
 
@@ -40,22 +40,37 @@ void displaySetup(bool swapBlueGreen, bool swapBlueRed, uint8_t displayBright, u
 {
   HUB75_I2S_CFG mxconfig(64, 64, 1);
 
+  // ESP32-S3 SuperMini (FH4R2) wiring: R1 G1 B1 R2 G2 B2 A B C D CLK LAT OE + E
+  mxconfig.gpio.r1  = 1;
+  mxconfig.gpio.g1  = 2;
+  mxconfig.gpio.b1  = 3;
+  mxconfig.gpio.r2  = 4;
+  mxconfig.gpio.g2  = 5;
+  mxconfig.gpio.b2  = 6;
+  mxconfig.gpio.a   = 7;
+  mxconfig.gpio.b   = 8;
+  mxconfig.gpio.c   = 9;
+  mxconfig.gpio.d   = 10;
+  mxconfig.gpio.clk = 11;
+  mxconfig.gpio.lat = 12;
+  mxconfig.gpio.oe  = 13;
+
   if (swapBlueGreen)
   {
     // Swap Blue and Green pins because the panel is RBG instead of RGB.
-    mxconfig.gpio.b1 = 26;
-    mxconfig.gpio.b2 = 12;
-    mxconfig.gpio.g1 = 27;
-    mxconfig.gpio.g2 = 13;
+    mxconfig.gpio.b1 = 2;
+    mxconfig.gpio.b2 = 5;
+    mxconfig.gpio.g1 = 3;
+    mxconfig.gpio.g2 = 6;
   }
 
   if (swapBlueRed)
   {
     // Swap Blue and Red pins. 
-    mxconfig.gpio.b1 = 25;
-    mxconfig.gpio.b2 = 14;
-    mxconfig.gpio.r1 = 27;
-    mxconfig.gpio.r2 = 13;
+    mxconfig.gpio.b1 = 1;
+    mxconfig.gpio.b2 = 4;
+    mxconfig.gpio.r1 = 3;
+    mxconfig.gpio.r2 = 6;
   }
 
   mxconfig.gpio.e = E_pin;
@@ -74,7 +89,11 @@ void displaySetup(bool swapBlueGreen, bool swapBlueRed, uint8_t displayBright, u
 
   // Display Setup
   dma_display = new MatrixPanel_I2S_DMA(mxconfig);
-  dma_display->begin();
+  Serial.println("[CW] displaySetup: begin()");
+  Serial.flush();
+  bool ok = dma_display->begin();
+  Serial.printf("[CW] displaySetup: begin() -> %d\n", (int)ok);
+  Serial.flush();
   dma_display->setBrightness8(displayBright);
   dma_display->clearScreen();
   dma_display->setRotation(displayRotation);
@@ -111,11 +130,26 @@ void automaticBrightControl()
 void setup()
 {
   Serial.begin(115200);
+  delay(300);
+  Serial.println();
+  Serial.printf("[CW] boot start, reset=%d, heap=%u\n", (int)esp_reset_reason(), (unsigned)ESP.getFreeHeap());
+  Serial.flush();
+
+  Serial.printf("[CW] pinMode %d\n", ESP32_LED_BUILTIN);
+  Serial.flush();
   pinMode(ESP32_LED_BUILTIN, OUTPUT);
 
+  Serial.println("[CW] blink x5 start");
+  Serial.flush();
   StatusController::getInstance()->blink_led(5, 100);
+  Serial.println("[CW] blink x5 done");
+  Serial.flush();
 
+  Serial.println("[CW] load prefs");
+  Serial.flush();
   ClockwiseParams::getInstance()->load();
+  Serial.println("[CW] prefs ok");
+  Serial.flush();
 
   pinMode(ClockwiseParams::getInstance()->ldrPin, INPUT);
 
@@ -123,8 +157,16 @@ void setup()
   uint32_t i2cSpeed = ClockwiseParams::getInstance()->i2cSpeed;
   uint8_t E_pin = ClockwiseParams::getInstance()->E_pin;
   
+  Serial.println("[CW] displaySetup: new panel");
+  Serial.flush();
   displaySetup(ClockwiseParams::getInstance()->swapBlueGreen, ClockwiseParams::getInstance()->swapBlueRed, ClockwiseParams::getInstance()->displayBright, ClockwiseParams::getInstance()->displayRotation, driver, i2cSpeed, E_pin);
+  Serial.println("[CW] displaySetup: done");
+  Serial.flush();
+  Serial.println("[CW] create clockface");
+  Serial.flush();
   clockface = new Clockface(dma_display);
+  Serial.println("[CW] clockface ok");
+  Serial.flush();
 
   autoBrightEnabled = (ClockwiseParams::getInstance()->autoBrightMax > 0);
 
@@ -132,6 +174,9 @@ void setup()
   delay(1000);
 
   StatusController::getInstance()->wifiConnecting();
+  Serial.println("[CW] wifi.begin()");
+  Serial.flush();
+  WiFi.setSleep(false); // keep the modem awake so HTTP / Improv stay responsive
   wifi.begin(); // non-blocking; provisioning continues in loop()
 }
 
@@ -148,6 +193,17 @@ void onNetworkReady()
 
 void loop()
 {
+  static uint32_t lastBeat = 0;
+  if (millis() - lastBeat > 5000) {
+    lastBeat = millis();
+    Serial.printf("[CW] hb %lus wifi=%d ip=%s rssi=%d heap=%u t=%s ntp=%d\n",
+                  (unsigned long)(millis() / 1000), (int)WiFi.status(),
+                  WiFi.localIP().toString().c_str(), (int)WiFi.RSSI(),
+                  (unsigned)ESP.getFreeHeap(),
+                  cwDateTime.getFormattedTime().c_str(), (int)ezt::timeStatus());
+    Serial.flush();
+  }
+
   cwDateTime.update();
 
   if (wifi.update()) // also services Improv Serial on every pass
